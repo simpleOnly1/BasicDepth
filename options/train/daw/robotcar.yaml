@@ -1,0 +1,15 @@
+base: ../../test/daw/robotcar.yaml
+loss:
+  type: L1Loss
+learning_rate: 1.0e-05
+upstream:
+  repo: DA-W
+  args:
+  - -m
+  - torch.distributed.run
+  - --nproc_per_node=1
+  - train.py
+  - --pretrained-from
+  - checkpoints/depth_anything_v2_vits.pth
+  - --save-path
+  - runs/daw

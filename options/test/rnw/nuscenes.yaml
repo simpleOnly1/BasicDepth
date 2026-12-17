@@ -1,0 +1,12 @@
+model:
+  name: rnw
+network:
+  type: RNW
+  layers: 50
+dataset: ns
+weather: night
+metric: rnw
+weights: weights/rnw/nuscenes.ckpt
+depth_range:
+- 0.1
+- 100.0

@@ -1,0 +1,18 @@
+DA-W:
+  repo: taco-group/DA-W
+  revision: 13b309ee260317804e2b61d4870bb2d690786a53
+RoSAMDepth:
+  repo: xagao/RoSAMDepth
+  revision: 18b9b33918317fb229ef14eaff4004e49bec5eea
+ACDepth:
+  repo: msscao/ACDepth
+  revision: 1240e4477bcfdb325f25d4c26283ae7e4fc61e92
+md4all:
+  repo: md4all/md4all
+  revision: 1cb9300fc08d4a44d1f1d8faea96f0d4ca5bb1dc
+STEPS:
+  repo: ucaszyp/STEPS
+  revision: 04dfbbd554f8b288589989c3d4cd8056178f7f40
+RNW:
+  repo: w2kun/RNW
+  revision: 651f8f425d115afc9fd4808383e95a0b2d928d76

@@ -1,7 +1,0 @@
-dataset:
-  type: robotcar
-  width: 576
-  height: 320
-
-model:
-  name: dav2

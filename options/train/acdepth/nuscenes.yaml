@@ -1,0 +1,10 @@
+base: ../../test/acdepth/nuscenes.yaml
+loss:
+  type: L1Loss
+learning_rate: 1.0e-05
+upstream:
+  repo: ACDepth
+  args:
+  - train.py
+  - --config
+  - config/train_ACDepth_nuscenes.yaml

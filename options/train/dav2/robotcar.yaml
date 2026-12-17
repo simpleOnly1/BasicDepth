@@ -1,0 +1,4 @@
+base: ../../test/dav2/robotcar.yaml
+loss:
+  type: L1Loss
+learning_rate: 1.0e-05

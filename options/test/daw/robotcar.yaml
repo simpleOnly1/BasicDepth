@@ -1,0 +1,10 @@
+model:
+  name: daw
+network:
+  type: DAW
+  size: 518
+dataset: rc
+weather: night
+metric: rnw
+weights: weights/daw_vits_stage2.pth
+style_weights: weights/daw_style_filter_stage1.pth

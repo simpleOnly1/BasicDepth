@@ -1,30 +1,49 @@
 # BasicDepth
 
-A PyTorch framework for monocular relative depth estimation. Start with one image, train a prediction head with Lightning, or evaluate a dataset using the RNW protocol.
+Monocular relative depth estimation with PyTorch and Lightning. The package follows [BasicSR](https://github.com/XPixelGroup/BasicSR) conventions. Networks, checkpoint adapters and dataset protocols can change independently.
 
-The first version supports **Depth Anything V2 ViT-L**, **nuScenes** and **Oxford RobotCar**. Training currently uses a single image per prediction. The dataset classes also expose temporal windows for new methods.
+| Path | Responsibility |
+| --- | --- |
+| [basicdepth/archs](basicdepth/archs) | Networks and forward passes. ACDepth and md4all share their inference architecture. |
+| [basicdepth/models](basicdepth/models) | Weight loading, preprocessing, output conversion and [DepthTrainer](basicdepth/models/trainer.py) |
+| [basicdepth/data](basicdepth/data) | RNW splits, sequence windows, synchronized transforms, intrinsics |
+| [basicdepth/losses](basicdepth/losses) | Registered training criteria |
+| [basicdepth/metrics](basicdepth/metrics) | RNW evaluation |
+| [options/train](options/train) and [options/test](options/test) | Per-model YAML recipes. Each train option inherits a test option and overrides shared training defaults. |
+| [inference](inference) and [scripts](scripts) | Image prediction, reports and original trainer launchers |
 
 ## Quick start
 
-Run commands from the repository root in a fresh Python 3.10 environment.
+Use Python 3.10 in a fresh environment. Run from the checkout root. Review [third-party terms](THIRD_PARTY.md) before downloading.
 
 ```bash
-git clone https://github.com/simpleOnly1/BasicDepth.git
-cd BasicDepth
 python -m pip install -r requirements.txt
 mkdir -p weights
-curl -fL https://huggingface.co/depth-anything/Depth-Anything-V2-Large/resolve/main/depth_anything_v2_vitl.pth \
-  -o weights/depth_anything_v2_vitl.pth
-python test_simple.py path/to/image.jpg
+curl -fL https://huggingface.co/depth-anything/Depth-Anything-V2-Large/resolve/main/depth_anything_v2_vitl.pth -o weights/depth_anything_v2_vitl.pth
+python -m inference.inference path/to/image.jpg -opt options/test/dav2/nuscenes.yaml
 ```
 
-Check the [model terms](THIRD_PARTY.md) before downloading. The loader verifies the checkpoint against the SHA-256 digest in [configs/base.json](configs/base.json). CUDA is used when available. Set `CUDA_VISIBLE_DEVICES=""` to run on CPU.
+Image inference saves relative inverse depth and an RNW preview under `runs/test/images/`. Larger values indicate nearer objects. Use `--weights` for a custom checkpoint path. DAV2 ViT-L uses the checksum in [options/base.json](options/base.json).
 
-Single-image inference writes a floating-point disparity map and a preview to `runs/test/images/`. Larger disparity generally indicates closer objects. These predictions have no absolute metric scale.
+## Models
 
-## Prepare a dataset
+Replace DATASET with nuscenes or robotcar. Keep the upstream checkpoint keys. Original training assets are separate.
 
-Use the preprocessed RNW-style layout. Raw SDK downloads require preprocessing. Only the dataset you select is needed. To keep paths local, copy `configs/base.json` to `configs/base.local.json`, edit `root` and `weights`, and export `BASICDEPTH_CONFIG=configs/base.local.json`.
+| Option directory | Model and checkpoint |
+| --- | --- |
+| dav2 | Depth Anything V2 ViT-L as above |
+| daw | [DA-W](https://github.com/taco-group/DA-W) ViT-S and [style encoder](https://huggingface.co/qgfvadfuvads/DA-W) in weights/daw_vits_stage2.pth and weights/daw_style_filter_stage1.pth |
+| rnw | [RNW](https://github.com/w2kun/RNW) generator from your training checkpoint at weights/rnw/DATASET.ckpt |
+| steps | [STEPS](https://github.com/ucaszyp/STEPS) generator and illumination branch at weights/steps/DATASET.ckpt |
+| md4all | [md4all-DDa](https://github.com/md4all/md4all) depth branch at weights/md4all/DATASET.ckpt |
+| acdepth | [ACDepth](https://github.com/msscao/ACDepth) student depth branch at weights/acdepth/DATASET.ckpt |
+| rosamdepth | [RoSAMDepth release](https://github.com/xagao/RoSAMDepth/releases/tag/v1.0.0) folders weights/RoSAMDepth_nuScenes or weights/RoSAMDepth_RobotCar, each containing encoder, depth, pose_encoder and pose .pth files |
+
+DA-W and RoSAMDepth import upstream modules. Install only the required checkout with `python scripts/upstream.py --install DA-W` or `python scripts/upstream.py --install RoSAMDepth`. The default location is external/. Override its parent with BASICDEPTH_EXTERNAL. Revisions are pinned in [options/upstream.yaml](options/upstream.yaml).
+
+## Data
+
+Use preprocessed RNW splits. Set the root in a copy of options/base.json and export BASICDEPTH_CONFIG=options/base.local.json. Relative data roots resolve from the checkout. YAML weight paths resolve from the working directory.
 
 ```text
 data/
@@ -32,66 +51,52 @@ data/
 │   ├── splits/{day,night}_{train,test}_split.txt
 │   ├── sequences/<scene>/{file_list.txt,intrinsic.npy,*.jpg}
 │   └── test/{color/<token>.jpg,gt/<token>.npy}
-└── RobotCar-Night/
-    └── <drive>/
-        ├── train_split.txt
-        ├── test_split.txt
-        ├── intrinsic.npy
-        ├── rgb/<timestamp>.png
-        └── depth/<timestamp>_depth.npy
+└── RobotCar-Night/<drive>/
+    ├── train_split.txt
+    ├── test_split.txt
+    ├── intrinsic.npy
+    ├── rgb/<timestamp>.png
+    └── depth/<timestamp>_depth.npy
 ```
 
-nuScenes training lists contain scene IDs. Each scene uses the order supplied in file_list.txt. RobotCar uses timestamps in the first column and dashed lines between segments. Temporal windows stay inside a single scene or segment. Check acquisition order before using a new dataset for temporal supervision.
+nuScenes uses file_list.txt order within scenes. RobotCar uses timestamp lists separated by dashed lines. Windows never span scene or segment boundaries. Check the acquisition order of custom lists.
+
+RoSAMDepth needs calibrated views. RobotCar single-frame testing adjusts intrinsic.npy for the center crop. For nuScenes testing supply data/nuscenes_cameras.json keyed by test token. Each entry needs a 3×3 matrix under K in the resized RNW view (768×384 by default). The nuscenes_multi.yaml option also needs previous, a path relative to the manifest to the actual preceding image from the same camera and scene. Token sort order cannot establish time. Image inference accepts --intrinsic camera.npy in original image coordinates and --previous previous.jpg. Training uses calibration from each sequence.
 
 ## Train and resume
 
 ```bash
-python train.py --config configs/train.yaml --dataset ns --name ns_head
-python train.py --config configs/train.yaml --dataset ns --name ns_head --resume --epochs 2
+python -m basicdepth.train -opt options/train/md4all/nuscenes.yaml --devices 1 --name ns_head
+python -m basicdepth.train -opt options/train/md4all/nuscenes.yaml --devices 1 --name ns_head --resume --epochs 2
+python -m basicdepth.train -opt options/train/rosamdepth/nuscenes_multi.yaml --devices 0,1 --frame-ids -1 0 1 --name ns_pairs
 ```
 
-The example trains the last two convolutions of the DAV2 head. It compares a flipped image prediction, mapped back to the original orientation, with a frozen prediction on the original image using L1 loss. This is a consistency objective. Evaluate depth accuracy independently with held-out ground truth.
+The native recipe freezes the reference model and optimizes a copy of its last prediction head. It compares flipped predictions mapped back to the original view against frozen predictions with L1Loss or SmoothL1Loss. This checks the training pipeline. A lower consistency loss alone does not establish better depth. Use --limit-batches 1 for a short run. Training logs and last.ckpt are saved in runs/train/NAME/. Keep the base weights to resume. Epochs specify the total target. Validation requires an independent validation_split in training format.
 
-- Choose `ns` or `rc` and one weather condition per run in [configs/train.yaml](configs/train.yaml).
-- The loader returns BGR tensors keyed by ("color", frame, scale) and ("color_aug", frame, scale), with K and inv_K per scale. The DAV2 adapter handles RGB conversion and normalization. The trainer consumes frame 0 at scale 0.
-- Validation is optional and requires a separate list in training format. The trainer checks for overlap with the test split and logs validation consistency loss.
-- Each completed epoch saves `runs/train/<name>/last.ckpt`. It includes the trainable head, optimizer and loop state. Keep the original DAV2 weights for inference and resume. The epoch count is the total target.
+- [Training defaults](options/train/defaults.yaml) set batch_size in windows per device. Frame offsets can be set in YAML or by --frame-ids. In single-image mode every selected frame contributes independently to the loss. This adds no temporal constraint.
+- RoSAMDepth multi uses every consecutive pair in the window. For offsets -1, 0, 1 it matches target 0 against -1 and target 1 against 0. A window of three yields two supervised predictions. Use offsets -1, 0 for one target per window.
+- Native training and split testing accept --devices auto (one GPU when available), cpu, all, or comma-separated IDs relative to CUDA_VISIBLE_DEVICES. Multiple IDs launch one torchrun process per GPU on one node. Lightning partitions training windows. Testing distributes disjoint indices and aggregates in split order. Batch size and learning rate do not scale automatically.
 
-## Predict and evaluate
+### Original training programs
+
+Native head tuning is a shared baseline. To run a paper's objective, install its source and original dependencies separately and configure its own data, masks and initialization. The launcher checks the pinned Git revision and runs from that checkout.
 
 ```bash
-python test_nuscenes_disp.py night --visualization
-python evaluation/eval_nuscenes.py night
-python test_robotcar_disp.py night
-python evaluation/eval_robotcar.py night
+python scripts/upstream.py --install ACDepth
+python scripts/upstream.py -opt options/train/acdepth/nuscenes.yaml --devices 0,1 --dry-run
 ```
 
-Replace `night` with `day` for daytime data. Base-model results go to `runs/test/dav2/<dataset>_<weather>/`. The loader caches frame predictions separately. Each split directory holds predictions.npy, source.json and, after evaluation with the default depth bounds, metrics.json.
+Remove --dry-run to execute. Choose a legacy interpreter with --python. Pass additional arguments after --. RNW needs a pretrained daytime model. DA-W launches stage II with its own dataset mixture for both downstream options. RoSAMDepth's original trainer supports one GPU and requires --data-path, --mask-path and --teacher. These programs retain their original protocols and dependencies.
 
-For a trained checkpoint, use the directory named after its SHA-256 digest.
+## Test and evaluate
 
 ```bash
-ckpt=runs/train/ns_head/last.ckpt
-python test_nuscenes_disp.py night dav2_ns "$ckpt"
-digest=$(sha256sum "$ckpt" | cut -d' ' -f1)
-python evaluation/eval_nuscenes.py night --pred_dir "runs/test/$digest/ns_night"
+python -m basicdepth.test -opt options/test/dav2/nuscenes.yaml --devices 0,1 --visualization
+python -m basicdepth.test -opt options/test/md4all/nuscenes.yaml --head runs/train/ns_head/last.ckpt --name ns_tuned
+python -m basicdepth.evaluate runs/test/dav2/ns_night --dataset ns
+python -m scripts.show_eval_result runs/test/{dav2,ns_tuned}/ns_night
 ```
 
-The evaluation input is reciprocal disparity before alignment. Evaluation uses nearest-neighbor resizing, a valid-depth mask, per-image median scaling and clipping. The upper limits are 60 m for nuScenes and 40 m for RobotCar. The lower limit is 0.00001 m. The scripts report Abs Rel, Sq Rel, RMSE, RMSE log and three threshold accuracies.
+Use --weather day for daytime data and --limit 3 for a short test. Use a new --name after changing code, weights or device layout. Cached disparity stays separate from predictions.npy (unaligned depth), metrics.json and source.json. The evaluator expects complete splits. Visualizations use magma with the 95th percentile as the display maximum.
 
-## Extend the framework
-
-| Component | Starting point |
-| --- | --- |
-| New sequence format | [datasets/common.py](datasets/common.py) and [datasets/__init__.py](datasets/__init__.py) |
-| Model registration and input conversion | [models/registry.py](models/registry.py) and [models/disp_net.py](models/disp_net.py) |
-| Prediction representation | [models/utils.py](models/utils.py) and [utils/inference.py](utils/inference.py) |
-| Training objective and parameter selection | [trainer.py](trainer.py) |
-| Data loaders, logging and checkpoints | [train.py](train.py) |
-| Evaluation protocols | [evaluation/](evaluation/) |
-
-DAV2 is the only bundled backend. Adding a different architecture requires adapting preprocessing, checkpoint loading and the head-specific training code.
-
-## Credits
-
-The project follows [RNW](https://github.com/w2kun/RNW) for data and evaluation, and draws on [STEPS](https://github.com/ucaszyp/STEPS), [md4all](https://github.com/md4all/md4all), [ACDepth](https://github.com/msscao/ACDepth) and [BasicSR](https://github.com/XPixelGroup/BasicSR) for organization. See [third-party notices](THIRD_PARTY.md) for attribution and model terms.
+All models start from the RNW view, followed by model-specific resizing and normalization. This may differ from upstream benchmark preprocessing. The adapter converts sigmoid disparities using each configured depth range. The evaluator resizes reciprocal disparity by nearest neighbor, masks GT strictly between 1e-5 m and 60 m for nuScenes or 40 m for RobotCar, applies per-image median scaling and clipping, and averages Abs Rel, Sq Rel, RMSE, RMSE log and three threshold accuracies across images.

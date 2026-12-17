@@ -1,0 +1,8 @@
+model:
+  name: dav2
+network:
+  type: DAV2
+  size: 518
+dataset: ns
+weather: night
+metric: rnw

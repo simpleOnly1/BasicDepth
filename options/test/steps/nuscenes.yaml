@@ -1,0 +1,12 @@
+model:
+  name: steps
+network:
+  type: STEPS
+  layers: 50
+dataset: ns
+weather: night
+metric: rnw
+weights: weights/steps/nuscenes.ckpt
+depth_range:
+- 0.1
+- 100.0

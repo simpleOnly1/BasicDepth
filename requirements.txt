@@ -7,3 +7,5 @@ numpy>=1.23.5,<2
 matplotlib>=3.4,<4
 PyYAML>=6
 tqdm>=4.65
+timm>=0.9
+yacs>=0.1.8

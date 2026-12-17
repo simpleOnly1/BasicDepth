@@ -1,0 +1,21 @@
+model:
+  name: md4all
+network:
+  type: MD4All
+dataset: ns
+weather: night
+metric: rnw
+weights: weights/md4all/nuscenes.ckpt
+depth_range:
+- 0.1
+- 80.0
+input_wh:
+- 576
+- 320
+normalize:
+  day:
+  - 0.413
+  - 0.2093
+  night:
+  - 0.1652
+  - 0.1728
