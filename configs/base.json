@@ -1,0 +1,27 @@
+{
+  "root": "data",
+  "weights": "weights/depth_anything_v2_vitl.pth",
+  "sha256": "a7ea19fa0ed99244e67b624c72b8580b7e9553043245905be58796a608eb9345",
+  "seed": 20261217,
+  "size": 518,
+  "ns": {
+    "path": "nuScenes-Night",
+    "cap": 60.0,
+    "wh": [
+      768,
+      384
+    ]
+  },
+  "rc": {
+    "night": "RobotCar-Night/2014-12-16-18-44-24",
+    "day": "RobotCar-Night/2014-12-09-13-21-02",
+    "cap": 40.0,
+    "wh": [
+      576,
+      320
+    ]
+  },
+  "model": {
+    "name": "dav2"
+  }
+}

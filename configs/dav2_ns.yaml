@@ -1,0 +1,7 @@
+dataset:
+  type: nuscenes
+  width: 768
+  height: 384
+
+model:
+  name: dav2
