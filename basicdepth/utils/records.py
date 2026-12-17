@@ -26,7 +26,7 @@ def write(path, obj):
     tmp.replace(path)
 
 
-def start(cfg, split, out, indices):
+def start(cfg, split, out, indices, *, version_cache=False):
     cv2.setNumThreads(1)
     random.seed(cfg["seed"])
     np.random.seed(cfg["seed"])
@@ -52,11 +52,17 @@ def start(cfg, split, out, indices):
     path = out / "manifest.json"
     if path.exists():
         old = json.loads(path.read_text())
-        for k in ("sources", "config", "indices", "split_sha", "device", "packages"):
-            if old[k] != info[k]:
-                raise RuntimeError(f"{k} changed, choose a new run")
+        fields = ("sources", "config", "indices", "split_sha", "device", "packages")
+        changed = [k for k in fields if old.get(k) != info[k]]
+        if changed:
+            if not version_cache:
+                raise RuntimeError(f"{changed} changed, choose a new run")
+            signature = json.dumps({k: info[k] for k in fields}, sort_keys=True)
+            suffix = hashlib.sha256(signature.encode()).hexdigest()[:12]
+            return suffix
     else:
         write(path, info)
+    return None
 
 
 def project_sources():

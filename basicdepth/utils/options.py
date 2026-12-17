@@ -20,6 +20,11 @@ def read_options(path, *, training=False, weather=None, weights=None, head=None)
     if "base" in spec:
         cfg.update(yaml.safe_load((Path(path).parent / spec.pop("base")).read_text()))
     cfg.update(spec)
+    # YAML assets are checkout-relative unless a local configuration shares them.
+    assets = (PROJECT / cfg.get("asset_root", ".")).resolve()
+    for key in ("weights", "style_weights", "camera_manifest"):
+        if key in cfg and cfg[key]:
+            cfg[key] = str(assets / cfg[key])
     if weather:
         cfg["weather"] = weather
     if weights:
@@ -31,10 +36,11 @@ def read_options(path, *, training=False, weather=None, weights=None, head=None)
 
 def resolve(cfg):
     name = cfg["model"]["name"]
-    external = {"daw": "DA-W", "rosamdepth": "RoSAMDepth"}.get(name)
-    if external:
+    if name == "rosamdepth":
+        assets = PROJECT / cfg.get("asset_root", ".")
         folder = (
-            Path(os.environ.get("BASICDEPTH_EXTERNAL", PROJECT / "external")) / external
+            Path(os.environ.get("BASICDEPTH_EXTERNAL", assets / "external"))
+            / "RoSAMDepth"
         )
         if not folder.is_dir():
             raise FileNotFoundError(

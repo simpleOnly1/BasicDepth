@@ -62,14 +62,26 @@ def evaluate(cfg, limit=None, visualization=False):
             raise ValueError("limit must be positive")
         tag += f"_first{limit}"
     tag = cfg.get("run_name", tag)
-    out = TEST / tag / key
-    cache = TEST / tag / "cache" / key
     ids = range(len(ds) if limit is None else min(len(ds), limit))
     model = build_model(cfg)
+    # Preserve earlier results when an unnamed run changes code or devices.
+    selected = [tag]
     if rank == 0:
-        start(cfg, ds, cache, ids)
+        suffix = start(
+            cfg,
+            ds,
+            TEST / tag / "cache" / key,
+            ids,
+            version_cache="run_name" not in cfg,
+        )
+        if suffix:
+            selected[0] = f"{tag}_{suffix}"
+            print(f"Existing cache differs. Writing to {selected[0]}", flush=True)
+            start(cfg, ds, TEST / selected[0] / "cache" / key, ids)
     if world > 1:
-        dist.barrier()
+        dist.broadcast_object_list(selected, src=0)
+    out = TEST / selected[0] / key
+    cache = TEST / selected[0] / "cache" / key
     out.mkdir(parents=True, exist_ok=True)
     if visualization:
         (out / "visualization").mkdir(exist_ok=True)
