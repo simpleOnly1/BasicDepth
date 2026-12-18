@@ -32,6 +32,10 @@ def camera_inputs(ds, cfg):
         if cfg["network"]["frames"] == "single":
             return lambda i: (K, None)
     path = Path(cfg["camera_manifest"])
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"RoSAMDepth requires calibrated views. Missing {path}. See README.md#data. For a single image use --intrinsic with inference.inference."
+        )
     manifest = json.loads(path.read_text())
     cfg["camera_sha"] = sha(path)
 
@@ -54,7 +58,7 @@ def evaluate(cfg, limit=None, visualization=False):
     name = cfg["model"]["name"]
     ds = build_dataset(cfg, cfg["dataset"], cfg["weather"])
     cameras = camera_inputs(ds, cfg)
-    tag = cfg.get("head_sha", name)
+    tag = cfg.get("head_sha", cfg.get("test_name", name))
     if name == "rosamdepth":
         tag += "_" + cfg["network"]["frames"]
     if limit is not None:
@@ -91,7 +95,7 @@ def evaluate(cfg, limit=None, visualization=False):
         if path.is_file():
             disp = np.load(path)
         else:
-            disp = model.predict(ds.image(i), *cameras(i))
+            disp = model.predict_sample(ds, i, *cameras(i))
             if not np.isfinite(disp).all() or disp.min() < 0 or disp.max() <= 0:
                 raise ValueError(f"Invalid disparity at {ds.ids[i]}")
             np.save(cache / f"partial_{rank}.npy", disp, allow_pickle=False)
@@ -135,9 +139,7 @@ def main():
     parser.add_argument("--limit", type=int)
     parser.add_argument("--visualization", action="store_true")
     parser.add_argument("--devices")
-    parser.add_argument(
-        "--name", help="Optional separate run directory under runs/test"
-    )
+    parser.add_argument("--name", help="Optional separate run directory under results")
     args = parser.parse_args()
     cfg = resolve(
         read_options(

@@ -3,11 +3,3 @@ frame_ids: [-1, 0, 1]
 loss:
   type: L1Loss
 learning_rate: 1.0e-05
-upstream:
-  repo: RoSAMDepth
-  args:
-  - train.py
-  - --dataset
-  - nuscenes
-  - --config
-  - configs/nuscenes.json

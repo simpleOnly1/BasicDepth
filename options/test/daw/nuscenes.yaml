@@ -6,5 +6,5 @@ network:
 dataset: ns
 weather: night
 metric: rnw
-weights: weights/daw_vits_stage2.pth
-style_weights: weights/daw_style_filter_stage1.pth
+weights: experiments/pretrained_models/DA-W/daw_vits_stage2.pth
+style_weights: experiments/pretrained_models/DA-W/daw_style_filter_stage1.pth

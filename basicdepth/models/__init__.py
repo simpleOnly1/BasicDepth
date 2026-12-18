@@ -1,13 +1,6 @@
-from basicdepth.utils.registry import MODEL_REGISTRY
-from . import (
-    dav2_model,
-    daw_model,
-    rnw_model,
-    steps_model,
-    md4all_model,
-    acdepth_model,
-    rosamdepth_model,
-)
+from basicdepth.utils.registry import MODEL_REGISTRY, discover
+
+discover(__name__, __file__, "model")
 
 
 def build_model(cfg):

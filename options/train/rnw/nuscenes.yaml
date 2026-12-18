@@ -2,9 +2,3 @@ base: ../../test/rnw/nuscenes.yaml
 loss:
   type: L1Loss
 learning_rate: 1.0e-05
-upstream:
-  repo: RNW
-  args:
-  - train.py
-  - rnw_ns
-  - '1'

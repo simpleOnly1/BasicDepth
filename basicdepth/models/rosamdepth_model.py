@@ -10,6 +10,14 @@ class RoSAMDepthModel(BaseModel):
         for part in ("encoder", "depth", "pose_encoder", "pose"):
             state = read_weights(path / (part + ".pth"))
             if part == "encoder":
+                # Fixed pixel grids are regenerated from the image shape.
+                # The released auxiliary matching branches never feed the depth head.
+                for prefix in (
+                    "backprojector.",
+                    "backprojector_high_level.",
+                    "prematching_conv.",
+                ):
+                    state = {k: v for k, v in state.items() if not k.startswith(prefix)}
                 self.net.bins = tuple(
                     float(state.pop(k, default))
                     for k, default in zip(
@@ -17,8 +25,8 @@ class RoSAMDepthModel(BaseModel):
                     )
                 )
                 for k, v in (
-                    ("width", self.net.opt.width),
-                    ("height", self.net.opt.height),
+                    ("width", self.net.width),
+                    ("height", self.net.height),
                 ):
                     if int(state.pop(k, v)) != v:
                         raise ValueError(
@@ -29,7 +37,7 @@ class RoSAMDepthModel(BaseModel):
     def prepare(self, bgr, K=None, previous=None):
         if K is None:
             raise ValueError("Provide intrinsics for the actual input view")
-        w, h = self.net.opt.width, self.net.opt.height
+        w, h = self.net.width, self.net.height
         camera = torch.eye(4)
         camera[:3, :3] = torch.as_tensor(K)[:3, :3]
         camera[0] *= w / bgr.shape[1]

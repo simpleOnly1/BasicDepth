@@ -1,9 +1,7 @@
 """Resolve a model option file without importing optional networks at startup."""
 
 import hashlib
-import os
 from pathlib import Path
-import sys
 import yaml
 from .config import load_config
 from .paths import PROJECT
@@ -36,17 +34,6 @@ def read_options(path, *, training=False, weather=None, weights=None, head=None)
 
 def resolve(cfg):
     name = cfg["model"]["name"]
-    if name == "rosamdepth":
-        assets = PROJECT / cfg.get("asset_root", ".")
-        folder = (
-            Path(os.environ.get("BASICDEPTH_EXTERNAL", assets / "external"))
-            / "RoSAMDepth"
-        )
-        if not folder.is_dir():
-            raise FileNotFoundError(
-                f"{folder} missing. See THIRD_PARTY.md for the required checkout."
-            )
-        sys.path.insert(0, str(folder.resolve()))
     path = Path(cfg["weights"])
     if name == "rosamdepth":
         paths = [
@@ -61,6 +48,11 @@ def resolve(cfg):
         and Path(cfg["style_weights"]).is_file()
     ):
         paths.append(Path(cfg["style_weights"]))
+    for file in paths:
+        if not file.is_file():
+            raise FileNotFoundError(
+                f"Missing {name} checkpoint {file}. Check your YAML or pass --weights."
+            )
     hashes = [sha(p) for p in paths]
     if name == "dav2" and hashes[0] != cfg["sha256"]:
         raise ValueError("DAV2 weight hash mismatch")

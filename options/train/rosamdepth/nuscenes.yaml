@@ -2,11 +2,3 @@ base: ../../test/rosamdepth/nuscenes.yaml
 loss:
   type: L1Loss
 learning_rate: 1.0e-05
-upstream:
-  repo: RoSAMDepth
-  args:
-  - train.py
-  - --dataset
-  - nuscenes
-  - --config
-  - configs/nuscenes.json

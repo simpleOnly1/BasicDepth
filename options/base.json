@@ -1,6 +1,6 @@
 {
   "root": "data",
-  "weights": "weights/depth_anything_v2_vitl.pth",
+  "weights": "experiments/pretrained_models/DepthAnythingV2/depth_anything_v2_vitl.pth",
   "sha256": "a7ea19fa0ed99244e67b624c72b8580b7e9553043245905be58796a608eb9345",
   "seed": 20261217,
   "size": 518,

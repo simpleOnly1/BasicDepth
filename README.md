@@ -14,42 +14,42 @@ Monocular relative depth estimation with PyTorch and Lightning. The package foll
 
 ## Quick start
 
-Use Python 3.10 in a fresh environment. Run from the checkout root. Review [third-party terms](THIRD_PARTY.md) before downloading.
+Use Python 3.10 in a fresh environment. Run from the checkout root containing basicdepth/ and options/. No upstream checkout or path injection is needed. Review [third-party terms](THIRD_PARTY.md) before downloading.
 
 ```bash
 python -m pip install -r requirements.txt
-mkdir -p weights
-curl -fL https://huggingface.co/depth-anything/Depth-Anything-V2-Large/resolve/main/depth_anything_v2_vitl.pth -o weights/depth_anything_v2_vitl.pth
+mkdir -p experiments/pretrained_models/DepthAnythingV2
+curl -fL https://huggingface.co/depth-anything/Depth-Anything-V2-Large/resolve/main/depth_anything_v2_vitl.pth -o experiments/pretrained_models/DepthAnythingV2/depth_anything_v2_vitl.pth
 python -m inference.inference path/to/image.jpg -opt options/test/dav2/nuscenes.yaml
 ```
 
-Image inference saves relative inverse depth and an RNW preview under `runs/test/images/`. Larger values indicate nearer objects. Use `--weights` for a custom checkpoint path. DAV2 ViT-L uses the checksum in [options/base.json](options/base.json).
+Image inference saves relative inverse depth and an RNW preview under `results/images/`. Larger values indicate nearer objects. Use `--weights` for a custom checkpoint path. DAV2 ViT-L uses the checksum in [options/base.json](options/base.json).
 
 ## Models
 
-Replace DATASET with nuscenes or robotcar. Keep the upstream checkpoint keys. Original training assets are separate.
+Place the released files under `experiments/pretrained_models/`. Keep the original file names and checkpoint keys. The paths in this table are relative to that directory.
 
-| Option directory | Model and checkpoint |
+| Option directory | Weights |
 | --- | --- |
-| dav2 | Depth Anything V2 ViT-L as above |
-| daw | [DA-W](https://github.com/taco-group/DA-W) ViT-S and [style encoder](https://huggingface.co/qgfvadfuvads/DA-W) in weights/daw_vits_stage2.pth and weights/daw_style_filter_stage1.pth |
-| rnw | [RNW](https://github.com/w2kun/RNW) generator from your training checkpoint at weights/rnw/DATASET.ckpt |
-| steps | [STEPS](https://github.com/ucaszyp/STEPS) generator and illumination branch at weights/steps/DATASET.ckpt |
-| md4all | [md4all-DDa](https://github.com/md4all/md4all) depth branch at weights/md4all/DATASET.ckpt |
-| acdepth | [ACDepth](https://github.com/msscao/ACDepth) student depth branch at weights/acdepth/DATASET.ckpt |
-| rosamdepth | [RoSAMDepth release](https://github.com/xagao/RoSAMDepth/releases/tag/v1.0.0) folders weights/RoSAMDepth_nuScenes or weights/RoSAMDepth_RobotCar, each containing encoder, depth, pose_encoder and pose .pth files |
+| [dav2](options/test/dav2) | `DepthAnythingV2/depth_anything_v2_vitl.pth` |
+| [daw](options/test/daw) | [DA-W](https://huggingface.co/qgfvadfuvads/DA-W) in `DA-W/daw_vits_stage2.pth` and `DA-W/daw_style_filter_stage1.pth` |
+| [steps](options/test/steps) | [STEPS](https://github.com/ucaszyp/STEPS) in `steps/ns_best_wo_denoise.ckpt` and `steps/rc_best.ckpt` |
+| [md4all](options/test/md4all) | [md4all](https://github.com/md4all/md4all) in `md4all/md4allDDa_{nuscenes,robotcar}.ckpt`. The `*_ada.yaml` options select `md4allADa_{nuscenes,robotcar}.ckpt`. |
+| [acdepth](options/test/acdepth) | [ACDepth](https://github.com/msscao/ACDepth) in `acdepth/ACDepth_{nuScenes,RobotCar}.ckpt` |
+| [rosamdepth](options/test/rosamdepth) | [RoSAMDepth](https://github.com/xagao/RoSAMDepth/releases/tag/v1.0.0) in `RoSAMDepth/RoSAMDepth_{nuScenes,RobotCar}/`, each with encoder.pth, depth.pth, pose_encoder.pth and pose.pth |
+| [rnw](options/test/rnw) | Supply your own [RNW](https://github.com/w2kun/RNW) generator checkpoint in `rnw/{nuscenes,robotcar}.ckpt`. |
 
-DA-W uses the bundled network for image inference, testing and native head training. Place both weights in weights/ and prepare the RNW data below.
+For a quick check with one visible GPU, run
 
 ```bash
-python -m basicdepth.test -opt options/test/daw/nuscenes.yaml --devices 0
+python -m basicdepth.test -opt options/test/daw/nuscenes.yaml --devices 0 --limit 1 --visualization
 ```
 
-RoSAMDepth imports upstream modules. Install its checkout with `python scripts/upstream.py --install RoSAMDepth`. The default location is external/. Override its parent with BASICDEPTH_EXTERNAL. Revisions are pinned in [options/upstream.yaml](options/upstream.yaml).
+All depth networks run inside BasicDepth. The registry imports files ending in `_arch.py` and `_model.py` from their package directories. The two md4all variants and ACDepth share the ResNet depth branch. RoSAMDepth uses its own pose estimator and matching encoder with the same decoder layout. STEPS takes its illumination input from grayscale computed before resizing.
 
 ## Data
 
-Use preprocessed RNW splits. Copy options/base.json to options/base.local.json and set root to the dataset directory. The local copy is automatically selected and ignored by Git. BASICDEPTH_CONFIG takes precedence. Relative paths resolve from the checkout. An optional asset_root points to a shared directory containing weights/, data/ camera manifests and external/ for RoSAMDepth. Explicit --weights and --head paths are relative to the working directory.
+Use preprocessed RNW splits. Copy options/base.json to options/base.local.json and set root to the dataset directory. The local copy is automatically selected and ignored by Git. BASICDEPTH_CONFIG takes precedence. Relative paths resolve from the checkout. An optional asset_root points to a shared directory containing experiments/pretrained_models/ and data/ camera manifests. Explicit --weights and --head paths are relative to the working directory.
 
 ```text
 data/
@@ -77,30 +77,21 @@ python -m basicdepth.train -opt options/train/md4all/nuscenes.yaml --devices 1 -
 python -m basicdepth.train -opt options/train/rosamdepth/nuscenes_multi.yaml --devices 0,1 --frame-ids -1 0 1 --name ns_pairs
 ```
 
-The native recipe freezes the reference model and optimizes a copy of its last prediction head. It compares flipped predictions mapped back to the original view against frozen predictions with L1Loss or SmoothL1Loss. This checks the training pipeline. A lower consistency loss alone does not establish better depth. Use --limit-batches 1 for a short run. Training logs and last.ckpt are saved in runs/train/NAME/. Keep the base weights to resume. Epochs specify the total target. Validation requires an independent validation_split in training format.
+The native recipe freezes the reference model and optimizes a copy of its last prediction head. It compares flipped predictions mapped back to the original view against frozen predictions with L1Loss or SmoothL1Loss. This checks the training pipeline. A lower consistency loss alone does not establish better depth. Use --limit-batches 1 for a short run. Training logs and last.ckpt are saved in experiments/NAME/. Keep the base weights to resume. Epochs specify the total target. Validation requires an independent validation_split in training format.
 
 - [Training defaults](options/train/defaults.yaml) set batch_size in windows per device. Frame offsets can be set in YAML or by --frame-ids. In single-image mode every selected frame contributes independently to the loss. This adds no temporal constraint.
 - RoSAMDepth multi uses every consecutive pair in the window. For offsets -1, 0, 1 it matches target 0 against -1 and target 1 against 0. A window of three yields two supervised predictions. Use offsets -1, 0 for one target per window.
 - Native training and split testing accept --devices auto (one GPU when available), cpu, all, or comma-separated IDs relative to CUDA_VISIBLE_DEVICES. Multiple IDs launch one torchrun process per GPU on one node. Lightning partitions training windows. Testing distributes disjoint indices and aggregates in split order. Batch size and learning rate do not scale automatically.
 
-### Original training programs
-
-Native head tuning is a shared baseline. To run a paper's objective, install its source and original dependencies separately and configure its own data, masks and initialization. The launcher checks the pinned Git revision and runs from that checkout.
-
-```bash
-python scripts/upstream.py --install ACDepth
-python scripts/upstream.py -opt options/train/acdepth/nuscenes.yaml --devices 0,1 --dry-run
-```
-
-Remove --dry-run to execute. Choose a legacy interpreter with --python. Pass additional arguments after --. RNW needs a pretrained daytime model. DA-W launches stage II with its own dataset mixture for both downstream options. RoSAMDepth's original trainer supports one GPU and requires --data-path, --mask-path and --teacher. These programs retain their original protocols and dependencies.
+The training options implement a shared head fine-tuning experiment. They do not reproduce the individual publications’ training losses, teacher pipelines or data synthesis. The evaluation path uses the released prediction branches only.
 
 ## Test and evaluate
 
 ```bash
 python -m basicdepth.test -opt options/test/dav2/nuscenes.yaml --devices 0,1 --visualization
-python -m basicdepth.test -opt options/test/md4all/nuscenes.yaml --head runs/train/ns_head/last.ckpt --name ns_tuned
-python -m basicdepth.evaluate runs/test/dav2/ns_night --dataset ns
-python -m scripts.show_eval_result runs/test/{dav2,ns_tuned}/ns_night
+python -m basicdepth.test -opt options/test/md4all/nuscenes.yaml --head experiments/ns_head/last.ckpt --name ns_tuned
+python -m basicdepth.evaluate results/dav2/ns_night --dataset ns
+python -m scripts.show_eval_result results/{dav2,ns_tuned}/ns_night
 ```
 
 Use --weather day for daytime data and --limit 3 for a short test. Unnamed tests preserve incompatible caches by adding a signature to the output directory. Choose a new --name when changing a named run. Cached disparity stays separate from predictions.npy (unaligned depth), metrics.json and source.json. The evaluator expects complete splits. Visualizations use magma with the 95th percentile as the display maximum.

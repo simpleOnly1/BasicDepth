@@ -7,9 +7,8 @@ from pathlib import Path
 import pytorch_lightning as pl
 from pytorch_lightning.callbacks import ModelCheckpoint
 from pytorch_lightning.loggers import CSVLogger
-from torch.utils.data import DataLoader
 
-from basicdepth.data import build_dataset
+from basicdepth.data import build_dataset, build_dataloader
 from basicdepth.models.trainer import DepthTrainer
 from basicdepth.utils.options import read_options, resolve
 from basicdepth.utils.devices import configure_devices
@@ -36,7 +35,7 @@ def train():
     parser.add_argument("--weather", choices=["night", "day"])
     parser.add_argument("--limit-batches", type=int)
     parser.add_argument(
-        "--name", required=True, help="run directory name under runs/train"
+        "--name", required=True, help="run directory name under experiments"
     )
     parser.add_argument("--resume", action="store_true", help="continue from last.ckpt")
     parser.add_argument(
@@ -49,7 +48,11 @@ def train():
     args = parser.parse_args()
     if args.limit_batches is not None and args.limit_batches < 1:
         parser.error("--limit-batches must be positive")
-    if Path(args.name).name != args.name or args.name in ("", ".."):
+    if Path(args.name).name != args.name or args.name in (
+        "",
+        "..",
+        "pretrained_models",
+    ):
         parser.error("Use a single directory name")
     cfg = resolve(
         read_options(
@@ -84,7 +87,6 @@ def train():
     train_ids, cfg["frames_sha"] = split_signature(data)
     if train_ids & test:
         raise ValueError("Train and test overlap")
-    opts = dict(batch_size=cfg["batch_size"], num_workers=cfg["workers"])
     val_loader = None
     if cfg["validation_split"]:
         val = build_dataset(
@@ -98,7 +100,7 @@ def train():
         if val_ids & (train_ids | test):
             raise ValueError("Validation overlaps train or test")
         cfg["validation_sha"] = sha(val.path)
-        val_loader = DataLoader(val, **opts)
+        val_loader = build_dataloader(val, cfg)
     if rank == 0:
         start(cfg, data, out, range(len(data)))
     module = DepthTrainer(cfg)
@@ -117,7 +119,7 @@ def train():
     )
     trainer.fit(
         module,
-        DataLoader(data, shuffle=True, **opts),
+        build_dataloader(data, cfg, shuffle=True),
         val_loader,
         ckpt_path=str(last) if args.resume else None,
     )

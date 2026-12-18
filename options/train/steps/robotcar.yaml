@@ -2,11 +2,3 @@ base: ../../test/steps/robotcar.yaml
 loss:
   type: L1Loss
 learning_rate: 1.0e-05
-upstream:
-  repo: STEPS
-  args:
-  - train.py
-  - --config
-  - steps_rc
-  - --gpus
-  - '1'

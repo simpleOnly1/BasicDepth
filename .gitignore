@@ -30,3 +30,8 @@ __pycache__/
 /checkpoints/
 /release/
 *.egg-info/
+
+/Compare_SOTA_Source/
+/docs/
+/options/analysis.json
+/results/

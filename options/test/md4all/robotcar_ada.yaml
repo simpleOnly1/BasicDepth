@@ -1,0 +1,22 @@
+model:
+  name: md4all
+network:
+  type: MD4All
+dataset: rc
+weather: night
+metric: rnw
+weights: experiments/pretrained_models/md4all/md4allADa_robotcar.ckpt
+depth_range:
+- 0.1
+- 80.0
+input_wh:
+- 544
+- 320
+normalize:
+  day:
+  - 0.5758
+  - 0.319
+  night:
+  - 0.2471
+  - 0.2627
+test_name: md4all_ada

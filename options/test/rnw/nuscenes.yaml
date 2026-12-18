@@ -6,7 +6,7 @@ network:
 dataset: ns
 weather: night
 metric: rnw
-weights: weights/rnw/nuscenes.ckpt
+weights: experiments/pretrained_models/rnw/nuscenes.ckpt
 depth_range:
 - 0.1
 - 100.0

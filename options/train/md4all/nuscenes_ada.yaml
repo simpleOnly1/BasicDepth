@@ -1,0 +1,4 @@
+base: ../../test/md4all/nuscenes_ada.yaml
+loss:
+  type: L1Loss
+learning_rate: 1.0e-05

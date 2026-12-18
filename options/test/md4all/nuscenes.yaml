@@ -5,7 +5,7 @@ network:
 dataset: ns
 weather: night
 metric: rnw
-weights: weights/md4all/nuscenes.ckpt
+weights: experiments/pretrained_models/md4all/md4allDDa_nuscenes.ckpt
 depth_range:
 - 0.1
 - 80.0

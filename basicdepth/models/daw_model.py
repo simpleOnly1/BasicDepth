@@ -5,6 +5,9 @@ from .base_model import BaseModel, read_weights
 
 @MODEL_REGISTRY.register_module(name="daw")
 class DAWModel(BaseModel):
+    # DA-W uses half-pixel interpolation in both infer_image and evaluate.py.
+    align_corners = False
+
     def load(self, path):
         ckpt = torch.load(path, map_location="cpu", weights_only=True)
         state = ckpt.get("model", ckpt)

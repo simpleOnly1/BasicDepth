@@ -23,6 +23,8 @@ def tensor(image):
 
 
 class BaseModel:
+    align_corners = True
+
     def __init__(self, cfg):
         if cfg["dataset"] not in ("ns", "rc"):
             raise ValueError(cfg["dataset"])
@@ -74,6 +76,9 @@ class BaseModel:
             return 1 / far + (1 / near - 1 / far) * raw
         return raw
 
+    def predict_sample(self, dataset, index, K=None, previous=None):
+        return self.predict(dataset.image(index), K, previous)
+
     @torch.inference_mode()
     def predict(self, bgr, K=None, previous=None):
         x = self.batch([bgr], [K], [previous])
@@ -81,6 +86,6 @@ class BaseModel:
         disp = self.disparity(raw)
         if disp.shape[-2:] != bgr.shape[:2]:
             disp = torch.nn.functional.interpolate(
-                disp, bgr.shape[:2], mode="bilinear", align_corners=True
+                disp, bgr.shape[:2], mode="bilinear", align_corners=self.align_corners
             )
         return disp[0, 0].cpu().numpy()
