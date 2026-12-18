@@ -37,7 +37,7 @@ def main():
     out = args.out or TEST / "images" / cfg.get("head_sha", cfg["model"]["name"])
     out.mkdir(parents=True, exist_ok=True)
     np.save(out / f"{args.image.stem}_disp.npy", disparity, allow_pickle=False)
-    save_prediction(image, disparity, out / f"{args.image.stem}_vis.png")
+    save_prediction(image, disparity, out / f"{args.image.stem}_vis.png", **cfg["visualization"])
     print(out)
 
 

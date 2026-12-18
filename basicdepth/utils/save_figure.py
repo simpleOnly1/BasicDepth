@@ -58,6 +58,6 @@ def save_colors(
     plt.close()
 
 
-def save_prediction(bgr, disparity, path):
+def save_prediction(bgr, disparity, path, *, colormap="magma", max_percentile=95):
     rgb = bgr[:, :, ::-1].astype(np.uint8, copy=False)
-    save_color_disp(rgb, disparity, str(path), max_p=95, disp_cmap="magma")
+    save_color_disp(rgb, disparity, str(path), max_p=max_percentile, disp_cmap=colormap)

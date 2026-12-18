@@ -12,7 +12,7 @@ from basicdepth.data import build_dataset
 from basicdepth.data.common import read_image, load_intrinsic
 from basicdepth.models import build_model
 from basicdepth.models.utils import as_depth
-from basicdepth.metrics import mean, METRIC_REGISTRY
+from basicdepth.metrics import mean, get_metric
 from basicdepth.utils import save_prediction
 from basicdepth.utils.paths import TEST
 from basicdepth.utils.options import read_options, resolve
@@ -67,6 +67,7 @@ def evaluate(cfg, limit=None, visualization=False):
         tag += f"_first{limit}"
     tag = cfg.get("run_name", tag)
     ids = range(len(ds) if limit is None else min(len(ds), limit))
+    metric = get_metric(cfg["metric"])
     model = build_model(cfg)
     # Preserve earlier results when an unnamed run changes code or devices.
     selected = [tag]
@@ -89,7 +90,6 @@ def evaluate(cfg, limit=None, visualization=False):
     out.mkdir(parents=True, exist_ok=True)
     if visualization:
         (out / "visualization").mkdir(exist_ok=True)
-    metric = METRIC_REGISTRY.get(cfg["metric"])
     for i in tqdm(ids[rank::world], disable=rank != 0):
         path = cache / f"{i:04}.npy"
         if path.is_file():
@@ -102,7 +102,8 @@ def evaluate(cfg, limit=None, visualization=False):
             (cache / f"partial_{rank}.npy").replace(path)
         if visualization:
             save_prediction(
-                ds.image(i), disp, out / "visualization" / f"{ds.ids[i]}.png"
+                ds.image(i), disp, out / "visualization" / f"{ds.ids[i]}.png",
+                **cfg["visualization"],
             )
     if world > 1:
         dist.barrier()
@@ -117,14 +118,17 @@ def evaluate(cfg, limit=None, visualization=False):
     for i in ids:
         disp = np.load(cache / f"{i:04}.npy")
         predictions[i] = as_depth(disp)
-        rows.append(metric(predictions[i], ds.gt(i), ds.cap))
+        rows.append(metric(disp, ds.gt(i), ds.cap))
     del predictions
     temp.replace(out / "predictions.npy")
     result = mean(rows)
     write(out / "metrics.json", result)
     write(
         out / "source.json",
-        dict(split_sha=sha(ds.path), manifest=sha(cache / "manifest.json"), n=len(ids)),
+        dict(
+            split_sha=sha(ds.path), manifest=sha(cache / "manifest.json"), n=len(ids),
+            metric=cfg["metric"], cap=ds.cap,
+        ),
     )
     print(out, result)
     return result
@@ -134,6 +138,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("-opt", required=True)
     parser.add_argument("--weather", choices=["day", "night"])
+    parser.add_argument("--metric", choices=["scale_shift", "rnw"])
     parser.add_argument("--weights")
     parser.add_argument("--head")
     parser.add_argument("--limit", type=int)
@@ -146,6 +151,8 @@ def main():
             args.opt, weather=args.weather, weights=args.weights, head=args.head
         )
     )
+    if args.metric:
+        cfg["metric"] = args.metric
     accelerator, devices, rank, world = configure_devices(
         args.devices or cfg.get("devices", "auto"), "basicdepth.test"
     )

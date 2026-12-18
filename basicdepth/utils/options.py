@@ -8,9 +8,14 @@ from .paths import PROJECT
 from .records import sha
 
 
+def test_defaults():
+    return yaml.safe_load((PROJECT / "options/test/defaults.yaml").read_text())
+
+
 def read_options(path, *, training=False, weather=None, weights=None, head=None):
     spec = yaml.safe_load(Path(path).read_text())
     cfg = load_config()
+    cfg.update(test_defaults())
     if training:
         cfg.update(
             yaml.safe_load((PROJECT / "options/train/defaults.yaml").read_text())

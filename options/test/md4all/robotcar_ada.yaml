@@ -4,7 +4,6 @@ network:
   type: MD4All
 dataset: rc
 weather: night
-metric: rnw
 weights: experiments/pretrained_models/md4all/md4allADa_robotcar.ckpt
 depth_range:
 - 0.1

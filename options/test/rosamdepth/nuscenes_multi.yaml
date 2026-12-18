@@ -6,7 +6,6 @@ network:
   frames: multi
 dataset: ns
 weather: night
-metric: rnw
 weights: experiments/pretrained_models/RoSAMDepth/RoSAMDepth_nuScenes
 depth_range:
 - 0.1

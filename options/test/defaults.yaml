@@ -1,0 +1,5 @@
+# All test models share RNW splits and the depth caps in options/base.json.
+metric: scale_shift  # inverse-depth least squares, or rnw for median scaling
+visualization:
+  colormap: magma
+  max_percentile: 95

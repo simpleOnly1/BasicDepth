@@ -5,7 +5,6 @@ network:
   layers: 50
 dataset: rc
 weather: night
-metric: rnw
 weights: experiments/pretrained_models/rnw/robotcar.ckpt
 depth_range:
 - 0.1

@@ -4,7 +4,6 @@ network:
   type: ACDepth
 dataset: rc
 weather: night
-metric: rnw
 weights: experiments/pretrained_models/acdepth/ACDepth_RobotCar.ckpt
 depth_range:
 - 0.1

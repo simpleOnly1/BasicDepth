@@ -5,4 +5,3 @@ network:
   size: 518
 dataset: ns
 weather: night
-metric: rnw

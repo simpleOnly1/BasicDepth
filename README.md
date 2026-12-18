@@ -8,7 +8,7 @@ Monocular relative depth estimation with PyTorch and Lightning. The package foll
 | [basicdepth/models](basicdepth/models) | Weight loading, preprocessing, output conversion and [DepthTrainer](basicdepth/models/trainer.py) |
 | [basicdepth/data](basicdepth/data) | RNW splits, sequence windows, synchronized transforms, intrinsics |
 | [basicdepth/losses](basicdepth/losses) | Registered training criteria |
-| [basicdepth/metrics](basicdepth/metrics) | RNW evaluation |
+| [basicdepth/metrics](basicdepth/metrics) | Inverse-depth scale and shift, legacy RNW median scaling |
 | [options/train](options/train) and [options/test](options/test) | Per-model YAML recipes. Each train option inherits a test option and overrides shared training defaults. |
 | [inference](inference) and [scripts](scripts) | Image prediction, reports and original trainer launchers |
 
@@ -91,9 +91,22 @@ The training options implement a shared head fine-tuning experiment. They do not
 python -m basicdepth.test -opt options/test/dav2/nuscenes.yaml --devices 0,1 --visualization
 python -m basicdepth.test -opt options/test/md4all/nuscenes.yaml --head experiments/ns_head/last.ckpt --name ns_tuned
 python -m basicdepth.evaluate results/dav2/ns_night --dataset ns
+python -m basicdepth.evaluate results/dav2/ns_night --dataset ns --metric rnw --output results/dav2/ns_night/median.json
 python -m scripts.show_eval_result results/{dav2,ns_tuned}/ns_night
 ```
 
 Use --weather day for daytime data and --limit 3 for a short test. Unnamed tests preserve incompatible caches by adding a signature to the output directory. Choose a new --name when changing a named run. Cached disparity stays separate from predictions.npy (unaligned depth), metrics.json and source.json. The evaluator expects complete splits. Visualizations use magma with the 95th percentile as the display maximum.
 
-All models start from the RNW view, followed by model-specific resizing and normalization. This may differ from upstream benchmark preprocessing. The adapter converts sigmoid disparities using each configured depth range. The evaluator resizes reciprocal disparity by nearest neighbor, masks GT strictly between 1e-5 m and 60 m for nuScenes or 40 m for RobotCar, applies per-image median scaling and clipping, and averages Abs Rel, Sq Rel, RMSE, RMSE log and three threshold accuracies across images.
+All models start from the RNW view, followed by model-specific resizing and normalization. This may differ from upstream benchmark preprocessing. The adapter converts sigmoid disparities using each configured depth range. The [shared test defaults](options/test/defaults.yaml) apply to all model families. Both test and evaluate accept `--metric scale_shift` (default) or `--metric rnw` (legacy depth median scaling).
+
+### Relative depth protocol
+
+BasicDepth combines [DA-W](https://github.com/taco-group/DA-W/blob/13b309ee260317804e2b61d4870bb2d690786a53/evaluate.py) alignment with RNW splits, crops and depth ranges. Report this combination explicitly when comparing models.
+
+1. Resize the raw relative inverse depth to the GT grid by nearest neighbor. Use only GT strictly between 1e-5 m and the dataset cap (60 m for nuScenes, 40 m for RobotCar).
+2. On each image fit `a * disparity + b` to reciprocal GT by ordinary least squares in float64. Like DA-W, a constant disparity falls back to the far cap. Clamp fitted inverse depth from below at 1/cap, take the reciprocal and clip depth to [1e-5, cap].
+3. Compute Abs Rel, Sq Rel, RMSE, RMSE log and three threshold accuracies per image, then average images equally. Fitting uses GT and cannot provide metric predictions at inference time.
+
+The preview uses raw inverse depth without GT. The image minimum and 95th percentile define the magma display range. Display clipping never enters scoring. The test command records the metric and cap in source.json.
+
+For exact rescoring pass the full raw cache directory (e.g. `results/dav2/cache/ns_night`) or the matching result folder. The latter uses its sibling cache when available. With only predictions.npy, the evaluator reconstructs disparity from unaligned depths, so values originally below the export floor of 1e-6 cannot be recovered. Save rescored metrics under a distinct filename.

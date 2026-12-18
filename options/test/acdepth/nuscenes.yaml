@@ -4,7 +4,6 @@ network:
   type: ACDepth
 dataset: ns
 weather: night
-metric: rnw
 weights: experiments/pretrained_models/acdepth/ACDepth_nuScenes.ckpt
 depth_range:
 - 0.1
