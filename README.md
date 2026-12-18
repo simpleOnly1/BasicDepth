@@ -10,7 +10,9 @@ Monocular relative depth estimation with PyTorch and Lightning. The package foll
 | [basicdepth/losses](basicdepth/losses) | Registered training criteria |
 | [basicdepth/metrics](basicdepth/metrics) | Inverse-depth scale and shift, legacy RNW median scaling |
 | [options/train](options/train) and [options/test](options/test) | Per-model YAML recipes. Each train option inherits a test option and overrides shared training defaults. |
-| [inference](inference) and [scripts](scripts) | Image prediction, reports and original trainer launchers |
+| [inference](inference) and [scripts](scripts) | Image prediction, batch testing and metric reports |
+
+[Batch evaluation](#evaluate-six-models-and-save-previews) · [CLI reference](#command-line-reference) · [Training examples](#train-and-resume) · [Evaluation protocol](#relative-depth-protocol)
 
 ## Quick start
 
@@ -68,6 +70,117 @@ data/
 nuScenes uses file_list.txt order within scenes. RobotCar uses timestamp lists separated by dashed lines. Windows never span scene or segment boundaries. Check the acquisition order of custom lists.
 
 RoSAMDepth needs calibrated views. RobotCar single-frame testing adjusts intrinsic.npy for the center crop. For nuScenes testing supply data/nuscenes_cameras.json keyed by test token. Each entry needs a 3×3 matrix under K in the resized RNW view (768×384 by default). The nuscenes_multi.yaml option also needs previous, a path relative to the manifest to the actual preceding image from the same camera and scene. Token sort order cannot establish time. Image inference accepts --intrinsic camera.npy in original image coordinates and --previous previous.jpg. Training uses calibration from each sequence.
+
+## Evaluate six models and save previews
+
+Run [scripts/test_models.sh](scripts/test_models.sh) with Bash from the checkout root. It tests one model at a time using all selected devices, computes the seven metrics, saves RGB/disparity previews, and prints one table. It stops on the first failure. The default models are DAV2 ViT-L, DA-W, STEPS, md4all DDa, ACDepth and single-frame RoSAMDepth. RNW requires a separate checkpoint.
+
+```bash
+# One image per model to verify installation, then the full RobotCar night split
+LIMIT=1 RUN_PREFIX=check bash scripts/test_models.sh robotcar 0
+bash scripts/test_models.sh robotcar 0
+
+# nuScenes without a camera manifest
+bash scripts/test_models.sh nuscenes 0 dav2 daw steps md4all acdepth
+
+# With calibrated data/nuscenes_cameras.json, add the sixth model
+bash scripts/test_models.sh nuscenes 0 rosamdepth
+
+# Example with two GPUs and a different output prefix
+RUN_PREFIX=dual bash scripts/test_models.sh robotcar 0,1 daw steps
+```
+
+| Argument or environment variable | Meaning |
+| --- | --- |
+| First argument | Required YAML stem, `nuscenes` or `robotcar`. |
+| Second argument | Required device selection, as for `--devices` below. |
+| Remaining arguments | Optional space-separated model names. Omit for all six. nuScenes RoSAMDepth requires calibrated intrinsics for every tested token, even in single-frame mode. |
+| `WEATHER` | `night` by default, or `day`. |
+| `LIMIT` | Optional positive image count per model. The default processes the complete split. |
+| `RUN_PREFIX` | Defaults to `benchmark`. Change it when changing devices, source code or weights. Repeating an identical run reuses cached predictions. |
+
+Each job writes `results/<prefix>_<model>[_firstN]/<ns_or_rc>_<weather>/`. Open `visualization/` for PNGs, `metrics.json` for scores and `source.json` for the split and alignment protocol. Raw disparity maps are in the sibling `cache/<split>/` directory. The batch script selects `scale_shift` explicitly. For a different protocol or checkpoint use the individual commands below.
+
+### Individual commands
+
+Run any line independently. Replace `robotcar.yaml` with `nuscenes.yaml` for nuScenes after checking the [data requirements](#data). For md4all ADa use `robotcar_ada.yaml` or `nuscenes_ada.yaml`. For calibrated two-view RoSAMDepth use `nuscenes_multi.yaml`.
+
+```bash
+python -m basicdepth.test -opt options/test/dav2/robotcar.yaml --devices 0 --visualization
+python -m basicdepth.test -opt options/test/daw/robotcar.yaml --devices 0 --visualization
+python -m basicdepth.test -opt options/test/steps/robotcar.yaml --devices 0 --visualization
+python -m basicdepth.test -opt options/test/md4all/robotcar.yaml --devices 0 --visualization
+python -m basicdepth.test -opt options/test/acdepth/robotcar.yaml --devices 0 --visualization
+python -m basicdepth.test -opt options/test/rosamdepth/robotcar.yaml --devices 0 --visualization
+```
+
+### Reuse batch outputs
+
+The test command already computes metrics. To inspect an existing run, pass one or more split folders to `scripts.show_eval_result`. To rescore with a different alignment, use `basicdepth.evaluate` on a complete split.
+
+```bash
+python -m scripts.show_eval_result results/benchmark_{dav2,daw,steps,md4all,acdepth,rosamdepth}/rc_night
+python -m basicdepth.evaluate results/benchmark_daw/rc_night --dataset rc --metric rnw --output results/benchmark_daw/rc_night/median.json
+```
+
+## Command-line reference
+
+All three commands accept `-h` or `--help` to print usage and exit. The tables describe the supplied options. A command-line override takes precedence over the YAML value.
+
+### Shared training and test flags
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-opt PATH` | Required | Model and dataset YAML under `options/train/` or `options/test/` for the corresponding command. |
+| `--devices SPEC` | `auto` | `auto` uses one visible GPU if available, otherwise CPU. Use `cpu`, `all` for all visible GPUs, `1` for one GPU or `0,1` for distributed execution on one machine. IDs are relative to `CUDA_VISIBLE_DEVICES`. |
+| `--weather SPLIT` | YAML, normally `night` | Select `day` or `night`. This also selects weather-specific normalization where applicable. |
+| `--weights PATH` | Configured base weights | Replace the base checkpoint file, or the directory of four files for RoSAMDepth. DA-W style weights are configured separately in YAML. DAV2 checks the configured SHA-256. |
+
+### Training only — `python -m basicdepth.train`
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--name NAME` | Required | One directory name under `experiments/`. Choose a new name for a new run. `pretrained_models` is reserved. |
+| `--resume` | Off | Restore `experiments/NAME/last.ckpt`. Keep the original configuration and base weights. |
+| `--epochs N` | YAML, 1 | Positive total epoch count including completed epochs. Increase this to continue a finished run. |
+| `--limit-batches N` | All | Positive maximum number of training batches per rank per epoch. Validation is unaffected. |
+| `--frame-ids I ...` | YAML, usually `0` | Distinct integer offsets including 0. Use `-1 0 1` for three frames. Matching requires consecutive offsets including -1 and 0. |
+
+Training settings in [defaults.yaml](options/train/defaults.yaml) and the model YAML can be edited directly. These settings have no corresponding CLI flags.
+
+| YAML field | Supplied value | Meaning |
+| --- | --- | --- |
+| `base` | Model-specific | Path to the inherited test YAML relative to the train YAML. |
+| `dataset` | `ns` or `rc` | nuScenes or RobotCar, selected by the inherited recipe. |
+| `batch_size` | 1 | Temporal windows per device per step. |
+| `workers` | 0 | DataLoader worker processes per rank. Zero loads in the main process. |
+| `learning_rate` | 0.00001 | Adam learning rate for the trainable prediction head. |
+| `loss.type` | `L1Loss` | Flip-consistency criterion. Also supports `SmoothL1Loss`. |
+| `validation_split` | `null` | Optional independent training-format list for validation loss. Must be disjoint from training and test frames. |
+| `num_out_scales` | 1 | Number of image and calibration pyramid levels returned by the loader. The current trainer consumes level 0. |
+| `augment` | `false` | Enable a synchronized horizontal flip of the training window and intrinsics. The trainer's consistency flip is independent. |
+
+### Testing only — `python -m basicdepth.test`
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--name NAME` | Automatic | Set a directory name under `results/`. Use distinct names for partial and complete tests when naming explicitly. |
+| `--head PATH` | None | Load a fine-tuned head from `experiments/NAME/last.ckpt` on top of matching base weights. |
+| `--limit N` | All | Test the first N images in split order across all ranks. Partial results are for debugging. |
+| `--visualization` | Off | Save side-by-side RGB and relative inverse depth PNGs. Configure `visualization.colormap` and `visualization.max_percentile` in [test defaults](options/test/defaults.yaml). |
+| `--metric MODE` | `scale_shift` | Inverse-depth affine alignment or `rnw` for depth median scaling. The offline evaluator accepts the same choices. |
+
+### Offline evaluation — `python -m basicdepth.evaluate`
+
+This command recomputes scores from complete predictions. It runs on CPU and does not generate previews. To add previews, repeat the original test command with `--visualization` and the same run settings.
+
+| Argument | Default | Meaning |
+| --- | --- | --- |
+| `folder` | Required positional | A single split directory containing `predictions.npy` or a complete raw cache with its manifest. Use the actual path printed by testing. |
+| `--dataset ID` | Required | `ns` for nuScenes or `rc` for RobotCar. Selects data, crop and depth cap. |
+| `--weather SPLIT` | `night` | Must match the cached split. Use `day` for daytime data. |
+| `--metric MODE` | `scale_shift` | Select `scale_shift` or `rnw` explicitly to compare protocols on exactly the same predictions. |
+| `--output PATH` | Console only | Also write the seven metrics to a JSON file. Use a separate filename to preserve the original results. |
 
 ## Train and resume
 
